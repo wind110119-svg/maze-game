@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>走迷宮</title>
+<meta name="theme-color" content="#cfe3c4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="走迷宮">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<style>
+  :root{
+    --bg:#cfe3c4; --ink:#3d4a3a; --card:#fffaf0; --accent:#f4a259; --muted:#7d8a78;
+    --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+  body{
+    background:var(--bg);color:var(--ink);
+    font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+    transition:background .4s;
+  }
+  .emoji{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+  .screen{position:fixed;inset:0;display:none;flex-direction:column;
+    padding:calc(var(--safe-t) + 12px) 16px calc(var(--safe-b) + 12px)}
+  .screen.on{display:flex}
+  button{font-family:inherit;color:inherit;border:none;cursor:pointer}
+
+  /* ---------- 首頁 ---------- */
+  #home{overflow-y:auto}
+  .title{text-align:center;font-size:34px;font-weight:800;margin:8px 0 4px;letter-spacing:2px}
+  .sub{text-align:center;color:var(--muted);font-size:15px;margin-bottom:14px}
+  .label{font-size:15px;font-weight:700;color:var(--muted);margin:10px 4px 8px}
+  .themes{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+  .theme-btn{background:var(--card);border-radius:18px;padding:10px 0 8px;font-size:30px;
+    line-height:1.1;box-shadow:0 2px 0 rgba(0,0,0,.08);border:3px solid transparent}
+  .theme-btn small{display:block;font-size:16px;margin-top:2px}
+  .theme-btn.sel{border-color:var(--accent)}
+  .levels{display:flex;flex-direction:column;gap:10px}
+  .level-btn{background:var(--card);border-radius:20px;padding:14px 16px;display:flex;align-items:center;
+    gap:14px;text-align:left;box-shadow:0 3px 0 rgba(0,0,0,.08);min-height:72px}
+  .level-btn:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.08)}
+  .lv-icon{width:46px;height:46px;border-radius:14px;background:var(--bg);flex:none;display:flex;
+    align-items:center;justify-content:center;font-size:20px;font-weight:800}
+  .lv-main{flex:1}
+  .lv-name{font-size:20px;font-weight:800}
+  .lv-age{font-size:14px;color:var(--muted);margin-top:2px}
+  .lv-done{font-size:14px;color:var(--muted);white-space:nowrap}
+  .total{text-align:center;margin:16px 0 4px;font-size:16px;color:var(--muted)}
+
+  /* ---------- 遊戲 ---------- */
+  #game{padding-left:8px;padding-right:8px}
+  .bar{display:flex;align-items:center;gap:8px;height:52px;flex:none}
+  .icon-btn{width:48px;height:48px;border-radius:16px;background:var(--card);font-size:24px;
+    display:flex;align-items:center;justify-content:center;box-shadow:0 2px 0 rgba(0,0,0,.08)}
+  .icon-btn:active{transform:translateY(2px)}
+  .bar-title{flex:1;text-align:center;font-size:18px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #stage{flex:1;position:relative;min-height:0;margin-top:8px}
+  #board{position:absolute;left:0;top:0;touch-action:none}
+  .tip{flex:none;text-align:center;font-size:16px;color:var(--muted);height:28px;line-height:28px;margin-top:6px}
+
+  /* ---------- 過關 ---------- */
+  #win{position:fixed;inset:0;background:rgba(40,50,38,.35);display:none;align-items:center;justify-content:center;z-index:10}
+  #win.on{display:flex}
+  .win-card{background:var(--card);border-radius:28px;padding:26px 22px 20px;width:min(86vw,340px);text-align:center;
+    animation:pop .35s ease-out}
+  @keyframes pop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
+  .win-emoji{font-size:64px;line-height:1.1}
+  .win-text{font-size:28px;font-weight:800;margin:8px 0 2px}
+  .win-sub{font-size:16px;color:var(--muted);margin-bottom:18px}
+  .big-btn{display:block;width:100%;padding:16px;border-radius:18px;font-size:20px;font-weight:800;
+    background:var(--accent);color:#fff;margin-top:10px;box-shadow:0 3px 0 rgba(0,0,0,.12)}
+  .big-btn.alt{background:var(--bg);color:var(--ink)}
+  .big-btn:active{transform:translateY(2px)}
+</style>
+</head>
+<body>
+
+<!-- 首頁 -->
+<section id="home" class="screen on">
+  <div class="title"><span class="emoji" id="homeHero">🐰</span> 走迷宮</div>
+  <div class="sub" id="homeSub">把小兔子帶到紅蘿蔔那裡</div>
+  <div class="label">選角色</div>
+  <div class="themes" id="themes"></div>
+  <div class="label">選難度（點一下就開始）</div>
+  <div class="levels" id="levels"></div>
+  <div class="total" id="total"></div>
+</section>
+
+<!-- 遊戲 -->
+<section id="game" class="screen">
+  <div class="bar">
+    <button class="icon-btn emoji" id="btnHome" aria-label="回首頁">🏠</button>
+    <button class="icon-btn emoji" id="btnSound" aria-label="聲音">🔊</button>
+    <div class="bar-title" id="gameTitle"></div>
+    <button class="icon-btn emoji" id="btnHint" aria-label="提示">💡</button>
+    <button class="icon-btn emoji" id="btnNew" aria-label="換一個迷宮">🔄</button>
+  </div>
+  <div id="stage"><canvas id="board"></canvas></div>
+  <div class="tip" id="tip"></div>
+</section>
+
+<!-- 過關 -->
+<div id="win">
+  <div class="win-card">
+    <div class="win-emoji emoji" id="winEmoji">🐰🥕</div>
+    <div class="win-text">好棒！</div>
+    <div class="win-sub" id="winSub"></div>
+    <button class="big-btn" id="btnNext">再玩一個 ▶</button>
+    <button class="big-btn alt" id="btnHarder" style="display:none">試試更難的 ⭐</button>
+    <button class="big-btn alt" id="btnWinHome">回首頁</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   設定
+   ===================================================================== */
+const THEMES = [
+  { id:'rabbit',  hero:'🐰', goal:'🥕', who:'小兔子', what:'紅蘿蔔', eat:'吃到',
+    bg:'#cfe3c4', wall:'#a9cd9c', edge:'#8fb883', floor:'#fffaf0', trail:'#f4a259' },
+  { id:'dog',     hero:'🐶', goal:'🦴', who:'小狗',   what:'骨頭',   eat:'找到',
+    bg:'#e6dccb', wall:'#cdbb9c', edge:'#b8a382', floor:'#fffdf7', trail:'#c97b4a' },
+  { id:'bee',     hero:'🐝', goal:'🌻', who:'小蜜蜂', what:'向日葵', eat:'找到',
+    bg:'#f3e7b8', wall:'#dfcf8a', edge:'#c9b86c', floor:'#fffdf2', trail:'#e0a400' },
+  { id:'mouse',   hero:'🐭', goal:'🧀', who:'小老鼠', what:'起司',   eat:'吃到',
+    bg:'#dcd6e8', wall:'#bfb6d6', edge:'#a79dc4', floor:'#fdfbff', trail:'#d08bb0' },
+  { id:'penguin', hero:'🐧', goal:'🐟', who:'企鵝',   what:'小魚',   eat:'吃到',
+    bg:'#cfe2ee', wall:'#a9cbe0', edge:'#8db6d0', floor:'#fbfeff', trail:'#4a90c2' },
+];
+
+/* mode: path = 只有一條彎路（運筆）；branch = 主路 + 幾條死路；full = 完整方格迷宮
+   width = 通道寬度（佔一格的比例）；tol = 手指可以偏離通道中心多少格還算數 */
+const LEVELS = [
+  { id:1, name:'彎彎小路', age:'3 歲・沒有岔路，沿著路走', cols:4, rows:6, mode:'path',
+    minLen:13, width:0.80, tol:0.75 },
+  { id:2, name:'小岔路',   age:'4 歲・2 個岔路',           cols:5, rows:7, mode:'branch',
+    minLen:13, branches:2, brMin:1, brMax:2, width:0.74, tol:0.65 },
+  { id:3, name:'找出路',   age:'5 歲・3 個岔路，死路長一點', cols:5, rows:8, mode:'branch',
+    minLen:15, branches:3, brMin:2, brMax:4, width:0.70, tol:0.6 },
+  { id:4, name:'方格迷宮', age:'6 歲・完整迷宮',           cols:6, rows:9, mode:'full',
+    width:0.64, tol:0.55 },
+  { id:5, name:'大挑戰',   age:'6 歲以上・大迷宮',         cols:8, rows:12, mode:'full',
+    width:0.60, tol:0.55 },
+];
+
+/* =====================================================================
+   儲存（localStorage 可能不可用，全部包 try）
+   ===================================================================== */
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem('maze.'+k); return v==null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem('maze.'+k, JSON.stringify(v)); }catch(e){} },
+};
+let themeIdx = Math.min(store.get('theme', 0), THEMES.length-1);
+let soundOn  = store.get('sound', true);
+let stats    = store.get('stats', { total:0, per:{} });
+
+/* =====================================================================
+   迷宮產生：遞迴回溯（用堆疊實作，避免遞迴太深）
+   格子編號 i = r*cols + c
+   ===================================================================== */
+const rnd = n => Math.floor(Math.random()*n);
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=rnd(i+1); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+function gridNeighbors(i, cols, rows){
+  const r = Math.floor(i/cols), c = i%cols, out = [];
+  if(r>0) out.push(i-cols); if(r<rows-1) out.push(i+cols);
+  if(c>0) out.push(i-1);    if(c<cols-1) out.push(i+1);
+  return out;
+}
+
+function recursiveBacktracker(cols, rows){
+  const N = cols*rows, adj = Array.from({length:N}, ()=>[]);
+  const seen = new Uint8Array(N), start = rnd(N), stack = [start];
+  seen[start] = 1;
+  while(stack.length){
+    const cur = stack[stack.length-1];
+    const nb = gridNeighbors(cur, cols, rows).filter(n=>!seen[n]);
+    if(!nb.length){ stack.pop(); continue; }
+    const nx = nb[rnd(nb.length)];
+    adj[cur].push(nx); adj[nx].push(cur);
+    seen[nx] = 1; stack.push(nx);
+  }
+  return adj;
+}
+
+function bfs(adj, s, g){
+  const prev = new Map([[s, -1]]), q = [s];
+  while(q.length){
+    const u = q.shift();
+    if(u === g) break;
+    for(const v of adj[u]) if(!prev.has(v)){ prev.set(v, u); q.push(v); }
+  }
+  if(!prev.has(g)) return null;
+  const path = [];
+  for(let u=g; u!==-1; u=prev.get(u)) path.push(u);
+  return path.reverse();
+}
+
+function pickEnds(cols, rows){
+  const corners = [[0, cols*rows-1], [cols-1, (rows-1)*cols]];
+  const [a, b] = corners[rnd(2)];
+  return Math.random() < 0.5 ? [a, b] : [b, a];
+}
+
+/* 依關卡設定產生一張圖：回傳只含「可走的邊」的鄰接表 */
+function buildMaze(L){
+  for(let tries=0; tries<500; tries++){
+    const full = recursiveBacktracker(L.cols, L.rows);
+    const [s, g] = pickEnds(L.cols, L.rows);
+    const sol = bfs(full, s, g);
+    const edges = [];
+    const add = (a,b) => edges.push([a,b]);
+
+    if(L.mode === 'full'){
+      full.forEach((ns,a) => ns.forEach(b => { if(a<b) add(a,b); }));
+    } else {
+      if(sol.length < L.minLen) continue;
+      for(let i=0;i<sol.length-1;i++) add(sol[i], sol[i+1]);
+
+      if(L.mode === 'branch'){
+        const onPath = new Set(sol), pos = new Map(sol.map((c,i)=>[c,i]));
+        const cands = [];
+        sol.forEach((c,i) => {
+          if(i < 2 || i > sol.length-3) return;           // 起點、終點附近不放岔路
+          full[c].forEach(n => { if(!onPath.has(n)) cands.push([c,n]); });
+        });
+        shuffle(cands);
+        const usedIdx = [];
+        let made = 0;
+        for(const [c,n] of cands){
+          if(made >= L.branches) break;
+          const pi = pos.get(c);
+          if(usedIdx.some(u => Math.abs(u-pi) < 3)) continue;  // 岔路之間至少隔 3 格
+          const want = L.brMin + rnd(L.brMax - L.brMin + 1);
+          // 沿著原迷宮（樹）往裡走一條單線，長度 want，盡頭就是死路
+          const chain = [n]; let prev = c, cur = n;
+          while(chain.length < want){
+            const nx = full[cur].filter(x => x !== prev);
+            if(!nx.length) break;
+            prev = cur; cur = nx[rnd(nx.length)]; chain.push(cur);
+          }
+          if(chain.length < L.brMin) continue;
+          add(c, chain[0]);
+          for(let i=0;i<chain.length-1;i++) add(chain[i], chain[i+1]);
+          usedIdx.push(pi); made++;
+        }
+        if(made < L.branches) continue;
+      }
+    }
+
+    const G = Array.from({length:L.cols*L.rows}, ()=>[]);
+    edges.forEach(([a,b]) => { G[a].push(b); G[b].push(a); });
+    return { G, edges, start:s, goal:g, solution:sol, cols:L.cols, rows:L.rows };
+  }
+  throw new Error('maze generation failed');
+}
+
+/* =====================================================================
+   聲音：短音效 + 中文語音
+   ===================================================================== */
+let actx = null;
+function beep(freq, dur=0.08, vol=0.06, type='sine', delay=0){
+  if(!soundOn) return;
+  try{
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if(actx.state === 'suspended') actx.resume();
+    const t = actx.currentTime + delay, o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t+dur);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t+dur+0.02);
+  }catch(e){}
+}
+let zhVoice = null;
+function pickVoice(){
+  try{
+    const vs = speechSynthesis.getVoices();
+    zhVoice = vs.find(v=>/zh[-_]TW/i.test(v.lang)) || vs.find(v=>/zh/i.test(v.lang)) || null;
+  }catch(e){}
+}
+if('speechSynthesis' in window){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function say(text){
+  if(!soundOn || !('speechSynthesis' in window)) return;
+  try{
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'zh-TW'; if(zhVoice) u.voice = zhVoice;
+    u.rate = 0.9; u.pitch = 1.15;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+/* =====================================================================
+   畫面元素
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const canvas = $('board'), ctx = canvas.getContext('2d');
+const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+
+function show(id){
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+}
+function applyThemeColors(){
+  const T = THEMES[themeIdx];
+  document.documentElement.style.setProperty('--bg', T.bg);
+  document.documentElement.style.setProperty('--accent', T.trail);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if(meta) meta.setAttribute('content', T.bg);
+}
+
+/* ---------- 首頁 ---------- */
+function renderHome(){
+  const T = THEMES[themeIdx];
+  applyThemeColors();
+  $('homeHero').textContent = T.hero;
+  $('homeSub').textContent = `把${T.who}帶到${T.what}那裡`;
+  $('themes').innerHTML = THEMES.map((t,i) =>
+    `<button class="theme-btn emoji ${i===themeIdx?'sel':''}" data-i="${i}">${t.hero}<small>${t.goal}</small></button>`
+  ).join('');
+  $('levels').innerHTML = LEVELS.map(L => {
+    const n = stats.per[L.id] || 0;
+    return `<button class="level-btn" data-l="${L.id}">
+      <div class="lv-icon">${L.id}</div>
+      <div class="lv-main"><div class="lv-name">${L.name}</div><div class="lv-age">${L.age}</div></div>
+      <div class="lv-done">${n ? '⭐ ' + n : ''}</div>
+    </button>`;
+  }).join('');
+  $('total').textContent = stats.total ? `已經走出 ${stats.total} 個迷宮了 ⭐` : '';
+}
+$('themes').addEventListener('click', e => {
+  const b = e.target.closest('.theme-btn'); if(!b) return;
+  themeIdx = +b.dataset.i; store.set('theme', themeIdx);
+  beep(700, 0.07); renderHome();
+});
+$('levels').addEventListener('click', e => {
+  const b = e.target.closest('.level-btn'); if(!b) return;
+  startLevel(+b.dataset.l);
+});
+
+/* =====================================================================
+   遊戲狀態
+   ===================================================================== */
+const S = {
+  L:null, M:null, cur:0, trail:[], draw:{x:0,y:0},
+  cell:40, ox:0, oy:0, dpr:1, w:0, h:0,
+  dragging:false, won:false,
+  hint:null, hintUntil:0, shakeUntil:0, pulseUntil:0,
+  lastDeadEndSay:0, confetti:[], running:false,
+};
+
+function center(i){ const c = i % S.M.cols, r = Math.floor(i / S.M.cols); return { x:c+0.5, y:r+0.5 }; }
+
+function startLevel(id){
+  S.L = LEVELS.find(l => l.id === id);
+  store.set('level', id);
+  applyThemeColors();
+  show('game');
+  $('gameTitle').textContent = `${S.L.id}. ${S.L.name}`;
+  updateSoundBtn();
+  newMaze(true);
+}
+
+function newMaze(announce){
+  S.M = buildMaze(S.L);
+  S.cur = S.M.start; S.trail = [S.M.start];
+  const c = center(S.cur); S.draw = { x:c.x, y:c.y };
+  S.won = false; S.dragging = false; S.hint = null; S.confetti = [];
+  $('win').classList.remove('on');
+  layout();
+  const T = THEMES[themeIdx];
+  setTip(`按住${T.hero}，帶${T.who}去找${T.goal}`);
+  if(announce) say(`把${T.who}帶到${T.what}那裡吧！`);
+  if(!S.running){ S.running = true; requestAnimationFrame(loop); }
+}
+
+function setTip(t){ $('tip').textContent = t; }
+
+/* ---------- 版面：讓迷宮塞滿可用空間 ---------- */
+function layout(){
+  if(!S.M) return;
+  const st = $('stage'), W = st.clientWidth, H = st.clientHeight;
+  const cell = Math.floor(Math.min(W / S.M.cols, H / S.M.rows));
+  S.cell = Math.max(cell, 10);
+  S.w = S.cell * S.M.cols; S.h = S.cell * S.M.rows;
+  S.ox = Math.floor((W - S.w) / 2); S.oy = Math.floor((H - S.h) / 2);
+  S.dpr = Math.min(window.devicePixelRatio || 1, 3);
+  canvas.style.left = S.ox + 'px'; canvas.style.top = S.oy + 'px';
+  canvas.style.width = S.w + 'px'; canvas.style.height = S.h + 'px';
+  canvas.width = Math.round(S.w * S.dpr); canvas.height = Math.round(S.h * S.dpr);
+}
+window.addEventListener('resize', layout);
+window.addEventListener('orientationchange', () => setTimeout(layout, 200));
+
+/* =====================================================================
+   移動規則
+   只能沿著通道走；手指要在通道裡、而且比現在的格子更靠近下一格，才會前進。
+   這樣手指跳到別處也不會「瞬移」，練的是沿路運筆。
+   ===================================================================== */
+function segDist(p, a, b){
+  const dx = b.x-a.x, dy = b.y-a.y, L2 = dx*dx + dy*dy;
+  let t = L2 ? ((p.x-a.x)*dx + (p.y-a.y)*dy) / L2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p.x - (a.x + t*dx), p.y - (a.y + t*dy));
+}
+
+function followFinger(p){
+  for(let k=0; k<6 && !S.won; k++){
+    const cc = center(S.cur);
+    let best = -1, bestD = Infinity;
+    for(const n of S.M.G[S.cur]){
+      const d = Math.hypot(p.x - center(n).x, p.y - center(n).y);
+      if(d < bestD){ bestD = d; best = n; }
+    }
+    if(best < 0) return;
+    if(bestD >= Math.hypot(p.x - cc.x, p.y - cc.y)) return;   // 沒有比較靠近下一格
+    if(segDist(p, cc, center(best)) > S.L.tol) return;          // 手指離開通道了
+    stepTo(best);
+  }
+}
+
+function stepTo(n){
+  const tr = S.trail;
+  if(tr.length >= 2 && tr[tr.length-2] === n){ tr.pop(); beep(420, 0.05, 0.04); } // 回頭：軌跡收回
+  else { tr.push(n); beep(620 + Math.min(tr.length, 30) * 6, 0.05, 0.04); }
+  S.cur = n;
+  S.hint = null;
+
+  if(n === S.M.goal){ win(); return; }
+
+  // 走進死路（只有一個出口，且不是起點）
+  if(S.M.G[n].length === 1 && n !== S.M.start){
+    S.shakeUntil = performance.now() + 450;
+    beep(220, 0.18, 0.06, 'triangle');
+    setTip('這裡走不通，回頭換條路 ↩︎');
+    const now = performance.now();
+    if(now - S.lastDeadEndSay > 7000){ say('這裡走不通，回頭換條路試試看'); S.lastDeadEndSay = now; }
+  } else {
+    const T = THEMES[themeIdx];
+    setTip(`帶${T.who}去找${T.goal}`);
+  }
+}
+
+/* ---------- 觸控 / 滑鼠 ---------- */
+function toGrid(e){
+  const r = canvas.getBoundingClientRect();
+  return { x:(e.clientX - r.left) / S.cell, y:(e.clientY - r.top) / S.cell };
+}
+canvas.addEventListener('pointerdown', e => {
+  if(S.won) return;
+  e.preventDefault();
+  const p = toGrid(e);
+  if(Math.hypot(p.x - S.draw.x, p.y - S.draw.y) < 0.95){
+    S.dragging = true;
+    try{ canvas.setPointerCapture(e.pointerId); }catch(_){}
+    followFinger(p);
+  } else {
+    // 沒按到角色：讓角色跳一下提醒
+    S.pulseUntil = performance.now() + 700;
+    const T = THEMES[themeIdx];
+    setTip(`先用手指按住${T.hero}喔`);
+    beep(500, 0.06, 0.04);
+  }
+});
+canvas.addEventListener('pointermove', e => {
+  if(!S.dragging) return;
+  e.preventDefault();
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+  for(const ev of (evs.length ? evs : [e])) followFinger(toGrid(ev));
+});
+const endDrag = () => { S.dragging = false; };
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+
+/* 電腦也能玩：方向鍵 */
+window.addEventListener('keydown', e => {
+  if(!$('game').classList.contains('on') || S.won || !S.M) return;
+  const d = { ArrowUp:-S.M.cols, ArrowDown:S.M.cols, ArrowLeft:-1, ArrowRight:1 }[e.key];
+  if(d === undefined) return;
+  e.preventDefault();
+  const n = S.cur + d;
+  if(S.M.G[S.cur].includes(n)) stepTo(n);
+});
+
+/* ---------- 按鈕 ---------- */
+$('btnHome').onclick = () => { S.running = false; renderHome(); show('home'); };
+$('btnNew').onclick  = () => { beep(700,0.07); newMaze(false); };
+$('btnHint').onclick = () => {
+  if(S.won) return;
+  S.hint = bfs(S.M.G, S.cur, S.M.goal);
+  S.hintUntil = performance.now() + 2500;
+  beep(880, 0.1, 0.05); beep(1100, 0.12, 0.05, 'sine', 0.1);
+};
+function updateSoundBtn(){ $('btnSound').textContent = soundOn ? '🔊' : '🔇'; }
+$('btnSound').onclick = () => {
+  soundOn = !soundOn; store.set('sound', soundOn); updateSoundBtn();
+  if(!soundOn && 'speechSynthesis' in window) speechSynthesis.cancel();
+  beep(700, 0.07);
+};
+$('btnNext').onclick    = () => newMaze(true);
+$('btnHarder').onclick  = () => startLevel(Math.min(S.L.id + 1, LEVELS.length));
+$('btnWinHome').onclick = () => { $('win').classList.remove('on'); S.running = false; renderHome(); show('home'); };
+
+/* =====================================================================
+   過關
+   ===================================================================== */
+function win(){
+  S.won = true; S.dragging = false;
+  const T = THEMES[themeIdx];
+  stats.total++; stats.per[S.L.id] = (stats.per[S.L.id] || 0) + 1;
+  store.set('stats', stats);
+
+  [523, 659, 784, 1047].forEach((f,i) => beep(f, 0.18, 0.07, 'sine', i*0.11));
+  say(`好棒！${T.who}${T.eat}${T.what}了！`);
+  setTip('');
+
+  const g = center(S.M.goal), colors = [T.trail, '#ffd166', '#06d6a0', '#ef476f', '#118ab2'];
+  for(let i=0;i<70;i++){
+    const a = Math.random()*Math.PI*2, sp = 0.04 + Math.random()*0.12;
+    S.confetti.push({ x:g.x, y:g.y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp - 0.08,
+      r:0.06 + Math.random()*0.07, c:colors[i%colors.length], life:1 });
+  }
+  $('winEmoji').textContent = T.hero + T.goal;
+  const n = stats.per[S.L.id];
+  $('winSub').textContent = `「${S.L.name}」走出 ${n} 個了 ⭐`;
+  $('btnHarder').style.display = (S.L.id < LEVELS.length && n >= 3) ? 'block' : 'none';
+  setTimeout(() => { if(S.won) $('win').classList.add('on'); }, 1100);
+}
+
+/* =====================================================================
+   繪圖
+   ===================================================================== */
+function strokeEdges(edges, width, color){
+  ctx.strokeStyle = color; ctx.lineWidth = width;
+  ctx.beginPath();
+  for(const [a,b] of edges){
+    const A = center(a), B = center(b);
+    ctx.moveTo(A.x*S.cell, A.y*S.cell); ctx.lineTo(B.x*S.cell, B.y*S.cell);
+  }
+  ctx.stroke();
+}
+function emoji(ch, x, y, size){
+  ctx.font = `${Math.round(size)}px ${EMOJI_FONT}`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(ch, x, y + size*0.05);
+}
+
+function loop(now){
+  if(!S.running) return;
+  const T = THEMES[themeIdx], c = S.cell, M = S.M;
+  const corW = S.L.width * c;
+
+  // 角色平滑移動到目前格子
+  const tgt = center(S.cur);
+  S.draw.x += (tgt.x - S.draw.x) * 0.35;
+  S.draw.y += (tgt.y - S.draw.y) * 0.35;
+
+  ctx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
+  ctx.clearRect(0, 0, S.w, S.h);
+
+  // 牆（底色）
+  ctx.fillStyle = T.wall;
+  roundRect(0, 0, S.w, S.h, c*0.3); ctx.fill();
+
+  // 通道：先畫深色外框，再畫淺色路面
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  strokeEdges(M.edges, corW + Math.max(3, c*0.08), T.edge);
+  strokeEdges(M.edges, corW, T.floor);
+
+  // 起點小圓
+  const s0 = center(M.start);
+  ctx.fillStyle = T.trail; ctx.globalAlpha = 0.25;
+  ctx.beginPath(); ctx.arc(s0.x*c, s0.y*c, corW*0.42, 0, Math.PI*2); ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // 提示路線（虛線，慢慢淡出）
+  if(S.hint && now < S.hintUntil){
+    const a = Math.min(1, (S.hintUntil - now) / 800);
+    ctx.globalAlpha = 0.75 * a;
+    ctx.strokeStyle = '#ffd166'; ctx.lineWidth = corW*0.22;
+    ctx.setLineDash([corW*0.05, corW*0.38]);
+    ctx.beginPath();
+    S.hint.forEach((cell,i) => { const p = center(cell); i ? ctx.lineTo(p.x*c, p.y*c) : ctx.moveTo(p.x*c, p.y*c); });
+    ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+  }
+
+  // 走過的軌跡（回頭就收回）
+  if(S.trail.length > 1){
+    ctx.strokeStyle = T.trail; ctx.globalAlpha = 0.55; ctx.lineWidth = corW*0.26;
+    ctx.beginPath();
+    S.trail.forEach((cell,i) => {
+      if(i === S.trail.length-1) return;
+      const p = center(cell); i ? ctx.lineTo(p.x*c, p.y*c) : ctx.moveTo(p.x*c, p.y*c);
+    });
+    ctx.lineTo(S.draw.x*c, S.draw.y*c);
+    ctx.stroke(); ctx.globalAlpha = 1;
+  }
+
+  // 終點（輕輕上下晃）
+  const g = center(M.goal);
+  const bob = Math.sin(now/350) * c * 0.04;
+  emoji(T.goal, g.x*c, g.y*c + bob, corW*0.85 * (S.won ? 1 + 0.1*Math.sin(now/90) : 1));
+
+  // 角色
+  let hx = S.draw.x*c, hy = S.draw.y*c, hs = corW*0.92;
+  if(now < S.shakeUntil) hx += Math.sin(now/25) * c*0.06;
+  if(now < S.pulseUntil) hs *= 1 + 0.18*Math.abs(Math.sin(now/110));
+  if(S.dragging) hs *= 1.08;
+  emoji(T.hero, hx, hy, hs);
+
+  // 彩帶
+  if(S.confetti.length){
+    for(const p of S.confetti){
+      p.x += p.vx; p.y += p.vy; p.vy += 0.004; p.life -= 0.012;
+      ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.c;
+      ctx.beginPath(); ctx.arc(p.x*c, p.y*c, p.r*c, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    S.confetti = S.confetti.filter(p => p.life > 0);
+  }
+
+  requestAnimationFrame(loop);
+}
+function roundRect(x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x+r, y); ctx.arcTo(x+w, y, x+w, y+h, r); ctx.arcTo(x+w, y+h, x, y+h, r);
+  ctx.arcTo(x, y+h, x, y, r); ctx.arcTo(x, y, x+w, y, r); ctx.closePath();
+}
+
+/* =====================================================================
+   啟動
+   ===================================================================== */
+renderHome();
+document.addEventListener('gesturestart', e => e.preventDefault());   // iOS 防兩指縮放
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+}
+// 給測試用
+window.__maze = { buildMaze, LEVELS, S, stepTo, bfs };
+</script>
+</body>
+</html>

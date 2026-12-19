@@ -1,0 +1,17 @@
+{
+  "name": "走迷宮",
+  "short_name": "走迷宮",
+  "description": "幫小動物走出迷宮，練習規劃路線與手部控制",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#cfe3c4",
+  "theme_color": "#cfe3c4",
+  "lang": "zh-Hant",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
