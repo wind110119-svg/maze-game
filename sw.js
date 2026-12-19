@@ -1,5 +1,5 @@
 // 改版時把版本號 +1，手機才會抓新檔
-const CACHE = 'maze-v1';
+const CACHE = 'maze-v2';
 const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

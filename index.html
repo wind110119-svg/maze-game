@@ -41,6 +41,10 @@
     line-height:1.1;box-shadow:0 2px 0 rgba(0,0,0,.08);border:3px solid transparent}
   .theme-btn small{display:block;font-size:16px;margin-top:2px}
   .theme-btn.sel{border-color:var(--accent)}
+  .modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .mode-btn{background:var(--card);border-radius:16px;padding:12px 0;font-size:19px;font-weight:800;
+    border:3px solid transparent;box-shadow:0 2px 0 rgba(0,0,0,.08)}
+  .mode-btn.sel{border-color:var(--accent)}
   .levels{display:flex;flex-direction:column;gap:10px}
   .level-btn{background:var(--card);border-radius:20px;padding:14px 16px;display:flex;align-items:center;
     gap:14px;text-align:left;box-shadow:0 3px 0 rgba(0,0,0,.08);min-height:72px}
@@ -87,6 +91,11 @@
   <div class="sub" id="homeSub">把小兔子帶到紅蘿蔔那裡</div>
   <div class="label">選角色</div>
   <div class="themes" id="themes"></div>
+  <div class="label">選模式</div>
+  <div class="modes" id="modes">
+    <button class="mode-btn" data-m="0">🌿 一般</button>
+    <button class="mode-btn" data-m="1"><span id="modePred" class="emoji">🦊</span> 躲避</button>
+  </div>
   <div class="label">選難度（點一下就開始）</div>
   <div class="levels" id="levels"></div>
   <div class="total" id="total"></div>
@@ -123,15 +132,15 @@
    設定
    ===================================================================== */
 const THEMES = [
-  { id:'rabbit',  hero:'🐰', goal:'🥕', who:'小兔子', what:'紅蘿蔔', eat:'吃到',
+  { id:'rabbit',  hero:'🐰', goal:'🥕', who:'小兔子', what:'紅蘿蔔', eat:'吃到', pred:'🦊', predName:'狐狸',
     bg:'#cfe3c4', wall:'#a9cd9c', edge:'#8fb883', floor:'#fffaf0', trail:'#f4a259' },
-  { id:'dog',     hero:'🐶', goal:'🦴', who:'小狗',   what:'骨頭',   eat:'找到',
+  { id:'dog',     hero:'🐶', goal:'🦴', who:'小狗',   what:'骨頭',   eat:'找到', pred:'🐺', predName:'大野狼',
     bg:'#e6dccb', wall:'#cdbb9c', edge:'#b8a382', floor:'#fffdf7', trail:'#c97b4a' },
-  { id:'bee',     hero:'🐝', goal:'🌻', who:'小蜜蜂', what:'向日葵', eat:'找到',
+  { id:'bee',     hero:'🐝', goal:'🌻', who:'小蜜蜂', what:'向日葵', eat:'找到', pred:'🕷️', predName:'蜘蛛',
     bg:'#f3e7b8', wall:'#dfcf8a', edge:'#c9b86c', floor:'#fffdf2', trail:'#e0a400' },
-  { id:'mouse',   hero:'🐭', goal:'🧀', who:'小老鼠', what:'起司',   eat:'吃到',
+  { id:'mouse',   hero:'🐭', goal:'🧀', who:'小老鼠', what:'起司',   eat:'吃到', pred:'🐱', predName:'貓咪',
     bg:'#dcd6e8', wall:'#bfb6d6', edge:'#a79dc4', floor:'#fdfbff', trail:'#d08bb0' },
-  { id:'penguin', hero:'🐧', goal:'🐟', who:'企鵝',   what:'小魚',   eat:'吃到',
+  { id:'penguin', hero:'🐧', goal:'🐟', who:'企鵝',   what:'小魚',   eat:'吃到', pred:'🦭', predName:'海豹',
     bg:'#cfe2ee', wall:'#a9cbe0', edge:'#8db6d0', floor:'#fbfeff', trail:'#4a90c2' },
 ];
 
@@ -148,7 +157,15 @@ const LEVELS = [
     width:0.64, tol:0.55 },
   { id:5, name:'大挑戰',   age:'6 歲以上・大迷宮',         cols:8, rows:12, mode:'full',
     width:0.60, tol:0.55 },
+  { id:6, name:'迷宮高手', age:'6 歲以上・最長的路',       cols:10, rows:14, mode:'full', far:true,
+    width:0.58, tol:0.55 },
+  { id:7, name:'手電筒',   age:'6 歲以上・天黑了，只看得到身邊', cols:8, rows:12, mode:'full', far:true,
+    fog:2.2, width:0.60, tol:0.55 },
 ];
+
+/* 躲避模式：每個難度的掠食者數量與速度（格/秒） */
+const CHASE = { 1:{n:1,v:1.3}, 2:{n:1,v:1.5}, 3:{n:2,v:1.6}, 4:{n:2,v:1.8},
+                5:{n:3,v:2.0}, 6:{n:3,v:2.3}, 7:{n:3,v:2.0} };
 
 /* =====================================================================
    儲存（localStorage 可能不可用，全部包 try）
@@ -160,6 +177,7 @@ const store = {
 let themeIdx = Math.min(store.get('theme', 0), THEMES.length-1);
 let soundOn  = store.get('sound', true);
 let stats    = store.get('stats', { total:0, per:{} });
+let chaseOn  = store.get('chase', false);
 
 /* =====================================================================
    迷宮產生：遞迴回溯（用堆疊實作，避免遞迴太深）
@@ -203,6 +221,37 @@ function bfs(adj, s, g){
   return path.reverse();
 }
 
+/* 從 s 出發走最遠能到哪一格（迷宮是樹，做兩次就是最長路的兩端） */
+function farthest(adj, s){
+  const d = new Map([[s,0]]), q = [s]; let far = s;
+  while(q.length){
+    const u = q.shift();
+    if(d.get(u) > d.get(far)) far = u;
+    for(const v of adj[u]) if(!d.has(v)){ d.set(v, d.get(u)+1); q.push(v); }
+  }
+  return far;
+}
+
+/* 躲避模式：挑掠食者的橫向巡邏線
+   條件：不在起點/終點那一列、彼此不相鄰、主路在這一列只走 1–2 格（橫越而不是沿著走） */
+function pickLanes(M, n){
+  const rowOf = i => Math.floor(i / M.cols);
+  const sr = rowOf(M.start), gr = rowOf(M.goal), cand = [];
+  for(let r=0; r<M.rows; r++){
+    if(r === sr || r === gr) continue;
+    const onRow = M.solution.filter(c => rowOf(c) === r).length;
+    if(onRow >= 1 && onRow <= 2) cand.push(r);
+  }
+  shuffle(cand);
+  const lanes = [];
+  for(const r of cand){
+    if(lanes.length >= n) break;
+    if(lanes.some(x => Math.abs(x - r) < 2)) continue;
+    lanes.push(r);
+  }
+  return lanes.sort((a,b) => a-b);
+}
+
 function pickEnds(cols, rows){
   const corners = [[0, cols*rows-1], [cols-1, (rows-1)*cols]];
   const [a, b] = corners[rnd(2)];
@@ -213,7 +262,11 @@ function pickEnds(cols, rows){
 function buildMaze(L){
   for(let tries=0; tries<500; tries++){
     const full = recursiveBacktracker(L.cols, L.rows);
-    const [s, g] = pickEnds(L.cols, L.rows);
+    let [s, g] = pickEnds(L.cols, L.rows);
+    if(L.far){
+      const a = farthest(full, rnd(L.cols*L.rows)), b = farthest(full, a);
+      [s, g] = Math.random() < 0.5 ? [a, b] : [b, a];
+    }
     const sol = bfs(full, s, g);
     const edges = [];
     const add = (a,b) => edges.push([a,b]);
@@ -260,6 +313,20 @@ function buildMaze(L){
     return { G, edges, start:s, goal:g, solution:sol, cols:L.cols, rows:L.rows };
   }
   throw new Error('maze generation failed');
+}
+
+/* 躲避模式：一直重產迷宮，直到放得下指定數量的巡邏線（找不到就接受少一點） */
+function buildChaseMaze(L){
+  const want = CHASE[L.id].n;
+  let best = null;
+  for(let k=0; k<80; k++){
+    const M = buildMaze(L), lanes = pickLanes(M, want);
+    if(!best || lanes.length > best.lanes.length) best = { M, lanes };
+    if(lanes.length >= want) break;
+  }
+  const v = CHASE[L.id].v, span = best.M.cols - 1;
+  best.M.preds = best.lanes.map(r => ({ row:r, pos:Math.random()*span*2, v, x:0.5 }));
+  return best.M;
 }
 
 /* =====================================================================
@@ -319,7 +386,10 @@ function renderHome(){
   const T = THEMES[themeIdx];
   applyThemeColors();
   $('homeHero').textContent = T.hero;
-  $('homeSub').textContent = `把${T.who}帶到${T.what}那裡`;
+  $('homeSub').textContent = chaseOn ? `小心${T.predName}！把${T.who}帶到${T.what}那裡`
+                                     : `把${T.who}帶到${T.what}那裡`;
+  $('modePred').textContent = T.pred;
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('sel', +b.dataset.m === (chaseOn?1:0)));
   $('themes').innerHTML = THEMES.map((t,i) =>
     `<button class="theme-btn emoji ${i===themeIdx?'sel':''}" data-i="${i}">${t.hero}<small>${t.goal}</small></button>`
   ).join('');
@@ -338,6 +408,11 @@ $('themes').addEventListener('click', e => {
   themeIdx = +b.dataset.i; store.set('theme', themeIdx);
   beep(700, 0.07); renderHome();
 });
+$('modes').addEventListener('click', e => {
+  const b = e.target.closest('.mode-btn'); if(!b) return;
+  chaseOn = b.dataset.m === '1'; store.set('chase', chaseOn);
+  beep(700, 0.07); renderHome();
+});
 $('levels').addEventListener('click', e => {
   const b = e.target.closest('.level-btn'); if(!b) return;
   startLevel(+b.dataset.l);
@@ -352,6 +427,7 @@ const S = {
   dragging:false, won:false,
   hint:null, hintUntil:0, shakeUntil:0, pulseUntil:0,
   lastDeadEndSay:0, confetti:[], running:false,
+  lastT:0, safeUntil:0, lastCaughtSay:0, seen:new Set(), fogC:null,
 };
 
 function center(i){ const c = i % S.M.cols, r = Math.floor(i / S.M.cols); return { x:c+0.5, y:r+0.5 }; }
@@ -361,25 +437,70 @@ function startLevel(id){
   store.set('level', id);
   applyThemeColors();
   show('game');
-  $('gameTitle').textContent = `${S.L.id}. ${S.L.name}`;
+  $('gameTitle').textContent = `${S.L.id}. ${S.L.name}` + (chaseOn ? ` ${THEMES[themeIdx].pred}` : '');
   updateSoundBtn();
   newMaze(true);
 }
 
 function newMaze(announce){
-  S.M = buildMaze(S.L);
+  S.M = chaseOn ? buildChaseMaze(S.L) : buildMaze(S.L);
+  if(!S.M.preds) S.M.preds = [];
   S.cur = S.M.start; S.trail = [S.M.start];
+  S.seen = new Set(); markSeen();
+  S.safeUntil = 0;
   const c = center(S.cur); S.draw = { x:c.x, y:c.y };
   S.won = false; S.dragging = false; S.hint = null; S.confetti = [];
   $('win').classList.remove('on');
   layout();
   const T = THEMES[themeIdx];
   setTip(`按住${T.hero}，帶${T.who}去找${T.goal}`);
-  if(announce) say(`把${T.who}帶到${T.what}那裡吧！`);
+  if(announce){
+    if(chaseOn) say(`小心${T.predName}！等${T.predName}走開，再帶${T.who}過去喔`);
+    else if(S.L.fog) say(`天黑了，用手電筒帶${T.who}找${T.what}吧！`);
+    else say(`把${T.who}帶到${T.what}那裡吧！`);
+  }
   if(!S.running){ S.running = true; requestAnimationFrame(loop); }
 }
 
 function setTip(t){ $('tip').textContent = t; }
+
+/* 手電筒：記下照過的格子，走過的地方會留下淡淡的印象 */
+function markSeen(){
+  if(!S.L.fog) return;
+  const p = center(S.cur), R = S.L.fog;
+  for(let i=0; i<S.M.cols*S.M.rows; i++){
+    const q = center(i);
+    if(Math.hypot(q.x-p.x, q.y-p.y) <= R - 0.3) S.seen.add(i);
+  }
+}
+
+/* 躲避模式：更新掠食者位置（來回巡邏），檢查有沒有碰到角色 */
+function updatePreds(dt){
+  const span = S.M.cols - 1;
+  for(const p of S.M.preds){
+    p.pos = (p.pos + p.v*dt) % (span*2);
+    p.x = 0.5 + (p.pos <= span ? p.pos : span*2 - p.pos);
+  }
+  if(S.won || performance.now() < S.safeUntil) return;
+  const c = center(S.cur);
+  for(const p of S.M.preds){
+    if(Math.floor(c.y) === p.row && Math.abs(p.x - c.x) < 0.72){ caught(p); return; }
+  }
+}
+
+/* 被發現：不扣分、不重來，只退回到巡邏線前一格 */
+function caught(p){
+  const T = THEMES[themeIdx], rowOf = i => Math.floor(i / S.M.cols);
+  while(S.trail.length > 1 && rowOf(S.trail[S.trail.length-1]) === p.row) S.trail.pop();
+  S.cur = S.trail[S.trail.length-1];
+  S.dragging = false;
+  S.safeUntil = performance.now() + 1200;
+  S.shakeUntil = performance.now() + 500;
+  beep(330, 0.12, 0.06, 'triangle'); beep(260, 0.16, 0.06, 'triangle', 0.1);
+  setTip(`被${T.predName}發現了！等${T.pred}走過去再走`);
+  const now = performance.now();
+  if(now - S.lastCaughtSay > 5000){ say(`哎呀，被${T.predName}發現了，等牠走過去再走`); S.lastCaughtSay = now; }
+}
 
 /* ---------- 版面：讓迷宮塞滿可用空間 ---------- */
 function layout(){
@@ -410,6 +531,7 @@ function segDist(p, a, b){
 }
 
 function followFinger(p){
+  if(performance.now() < S.safeUntil) return;   // 剛被發現，先停一下
   for(let k=0; k<6 && !S.won; k++){
     const cc = center(S.cur);
     let best = -1, bestD = Infinity;
@@ -430,6 +552,7 @@ function stepTo(n){
   else { tr.push(n); beep(620 + Math.min(tr.length, 30) * 6, 0.05, 0.04); }
   S.cur = n;
   S.hint = null;
+  markSeen();
 
   if(n === S.M.goal){ win(); return; }
 
@@ -483,6 +606,7 @@ window.addEventListener('keydown', e => {
   const d = { ArrowUp:-S.M.cols, ArrowDown:S.M.cols, ArrowLeft:-1, ArrowRight:1 }[e.key];
   if(d === undefined) return;
   e.preventDefault();
+  if(performance.now() < S.safeUntil) return;
   const n = S.cur + d;
   if(S.M.G[S.cur].includes(n)) stepTo(n);
 });
@@ -547,6 +671,7 @@ function strokeEdges(edges, width, color){
 function emoji(ch, x, y, size){
   ctx.font = `${Math.round(size)}px ${EMOJI_FONT}`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#000';            // 彩色 emoji 會吃 fillStyle 的透明度，先設成不透明
   ctx.fillText(ch, x, y + size*0.05);
 }
 
@@ -554,6 +679,9 @@ function loop(now){
   if(!S.running) return;
   const T = THEMES[themeIdx], c = S.cell, M = S.M;
   const corW = S.L.width * c;
+  const dt = S.lastT ? Math.min(0.05, (now - S.lastT) / 1000) : 0;
+  S.lastT = now;
+  if(M.preds.length) updatePreds(dt);
 
   // 角色平滑移動到目前格子
   const tgt = center(S.cur);
@@ -601,6 +729,39 @@ function loop(now){
     ctx.stroke(); ctx.globalAlpha = 1;
   }
 
+  // 手電筒：整片變暗，照過的地方留淡影，角色身邊是亮的
+  if(S.L.fog){
+    if(!S.fogC) S.fogC = document.createElement('canvas');
+    const F = S.fogC;
+    if(F.width !== canvas.width || F.height !== canvas.height){ F.width = canvas.width; F.height = canvas.height; }
+    const f = F.getContext('2d');
+    f.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
+    f.globalCompositeOperation = 'source-over';
+    f.clearRect(0, 0, S.w, S.h);
+    f.fillStyle = 'rgba(30,36,40,0.99)'; f.fillRect(0, 0, S.w, S.h);
+    f.globalCompositeOperation = 'destination-out';
+    f.fillStyle = 'rgba(0,0,0,0.45)';
+    for(const i of S.seen){ const q = center(i); f.fillRect((q.x-0.5)*c, (q.y-0.5)*c, c, c); }
+    const R = S.L.fog * c, gx = S.draw.x*c, gy = S.draw.y*c;
+    const grd = f.createRadialGradient(gx, gy, R*0.45, gx, gy, R);
+    grd.addColorStop(0, 'rgba(0,0,0,1)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
+    f.fillStyle = grd; f.beginPath(); f.arc(gx, gy, R, 0, Math.PI*2); f.fill();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(F, 0, 0);
+    ctx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
+  }
+
+  // 躲避模式：巡邏線（淡紅色帶 + 虛線）
+  for(const p of M.preds){
+    const y = (p.row + 0.5) * c;
+    ctx.fillStyle = 'rgba(231,111,81,0.13)';
+    ctx.fillRect(0, y - c*0.42, S.w, c*0.84);
+    ctx.strokeStyle = 'rgba(231,111,81,0.5)'; ctx.lineWidth = Math.max(2, c*0.04);
+    ctx.setLineDash([c*0.15, c*0.15]);
+    ctx.beginPath(); ctx.moveTo(c*0.2, y); ctx.lineTo(S.w - c*0.2, y); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
   // 終點（輕輕上下晃）
   const g = center(M.goal);
   const bob = Math.sin(now/350) * c * 0.04;
@@ -612,6 +773,11 @@ function loop(now){
   if(now < S.pulseUntil) hs *= 1 + 0.18*Math.abs(Math.sin(now/110));
   if(S.dragging) hs *= 1.08;
   emoji(T.hero, hx, hy, hs);
+
+  // 掠食者（畫在角色上面，比較看得清楚）
+  for(const p of M.preds){
+    emoji(T.pred, p.x*c, (p.row + 0.5)*c + Math.sin(now/120 + p.row)*c*0.03, Math.min(c*0.9, corW*1.15));
+  }
 
   // 彩帶
   if(S.confetti.length){
@@ -641,7 +807,7 @@ if('serviceWorker' in navigator){
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 }
 // 給測試用
-window.__maze = { buildMaze, LEVELS, S, stepTo, bfs };
+window.__maze = { buildMaze, buildChaseMaze, pickLanes, LEVELS, CHASE, S, stepTo, bfs };
 </script>
 </body>
 </html>
